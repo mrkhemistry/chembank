@@ -297,9 +297,10 @@
         </div>
       </a>
 
-      <!-- Notes: Google Classroom (JC1, JC2) and NotebookLM in one card. Not a link itself; each button is.
-           data-classroom keeps the year filter working when a profile has a classroom set. -->
-      <div class="tool-card" data-hide-chembank-only data-h2-only>
+      <!-- Notes: Google Classroom and NotebookLM in one card. Paid, so locked on the server (7 Dec 2026): the links are
+           stored with each recordings course and the database gives them only to students enrolled in that course.
+           Never type a Classroom or NotebookLM link into this page: it is public. Hidden until a link arrives. -->
+      <div class="tool-card" id="notesCard" style="display:none;">
         <div class="card-header">
           <div class="card-icon">&#128218;</div>
           <div class="card-name">Notes</div>
@@ -307,11 +308,7 @@
         </div>
         <div class="card-body">
           <div class="card-desc">Class notes, assignments and announcements on Google Classroom, plus an AI tutor that answers questions from Mr Khemistry's notes.</div>
-          <div class="card-links">
-            <a class="card-link" data-classroom="J1" data-card="classroom_j1" href="https://classroom.google.com/c/ODk5OTYyNzAzMDQ3?cjc=mch4ocx5" target="_blank" rel="noopener">JC1 Classroom &rarr;</a>
-            <a class="card-link" data-classroom="J2" data-card="classroom_j2" href="https://classroom.google.com/c/ODkxMzI3NjI5MDky?cjc=57wwsw3t" target="_blank" rel="noopener">JC2 Classroom &rarr;</a>
-            <a class="card-link" data-card="notebooklm" href="https://notebooklm.google.com/notebook/530fd3ef-0af3-43e3-b3b5-4ed9b46719f7" target="_blank" rel="noopener">NotebookLM AI tutor &rarr;</a>
-          </div>
+          <div class="card-links" id="notesLinks"></div>
         </div>
       </div>
 
@@ -403,6 +400,38 @@
       if (el) logPortalCard(el.getAttribute('data-card'));
     });
 
+    // The Notes card: one Classroom button for each H2 course this account is enrolled in, newest year first, and the
+    // NotebookLM tutor. Row security returns only the account's own courses, so free and KhemBank-only accounts get none.
+    function showNotesCard(userId) {
+      var card = document.getElementById('notesCard'), box = document.getElementById('notesLinks');
+      function add(href, host, label, key) {
+        if (typeof href !== 'string' || href.indexOf(host) !== 0) return;
+        var a = document.createElement('a');
+        a.className = 'card-link';
+        a.href = href;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.setAttribute('data-card', key);
+        a.textContent = label + ' \u2192';
+        box.appendChild(a);
+      }
+      sb.from('courses').select('name, classroom_url, notebook_url').then(function(res) {
+        if (!portalUser || portalUser.id !== userId || res.error) return;   // someone else has signed in since
+        box.textContent = '';
+        var notebook = null;
+        (res.data || []).map(function(c) {
+          return { c: c, m: /^AY (\d{4}) H2 JC([12])$/.exec(c.name || '') };
+        }).filter(function(x) { return x.m; }).sort(function(x, y) {
+          return y.m[1] - x.m[1] || x.m[2] - y.m[2];
+        }).forEach(function(x) {
+          add(x.c.classroom_url, 'https://classroom.google.com/', x.m[1] + ' JC' + x.m[2] + ' Classroom', 'classroom_' + x.m[1] + '_j' + x.m[2]);
+          notebook = notebook || x.c.notebook_url;
+        });
+        add(notebook, 'https://notebooklm.google.com/', 'NotebookLM AI tutor', 'notebooklm');
+        card.style.display = box.firstChild ? '' : 'none';
+      }, function() {});
+    }
+
     function showDashboard(user) {
       signedInFound = true;
       portalUser = null;
@@ -412,13 +441,13 @@
         if (signedInFound && !document.getElementById('dashboardView').classList.contains('active')) showSlowOrLogin();
       }, 8000);
       document.getElementById('userEmail').textContent = user.email;
-      sb.from('user_profiles').select('role, chembank_only, classroom, level, olevel_track').eq('id', user.id).single().then(function(res) {
+      sb.from('user_profiles').select('role, chembank_only, level, olevel_track').eq('id', user.id).single().then(function(res) {
         console.log('role check:', res);
         if (res.data && res.data.role === 'sec_student') {
           window.location.href = 'courses.html';
           return;
         }
-        // ChemBank-only accounts: remove the NotebookLM, Google Classroom and Courses cards
+        // ChemBank-only accounts: remove the Courses card (the Notes card needs a course anyway)
         // Worked out afresh at every sign-in: signing out does not reload the page
         var chembankOnly = !!(res.data && res.data.chembank_only === true);
         portalUser = res.data ? { id: user.id, role: res.data.role } : null;
@@ -426,11 +455,9 @@
         // Free accounts get 5 marked Concept Trainer answers (Eric, 6 Oct 2026)
         var trainerTag = document.getElementById('trainerTag');
         if (trainerTag) trainerTag.textContent = (res.data && res.data.role === 'student') ? '5 free answers' : 'Premium';
-        // Accounts tied to one year (recordings-only codes) see only that year's Google Classroom card
-        var classroom = res.data && res.data.classroom;
-        document.querySelectorAll('[data-classroom]').forEach(function(c) {
-          c.style.display = (chembankOnly || (classroom && c.getAttribute('data-classroom') !== classroom)) ? 'none' : '';
-        });
+        // Emptied at every sign-in, then filled from the account's own courses (below)
+        document.getElementById('notesCard').style.display = 'none';
+        document.getElementById('notesLinks').textContent = '';
         // Level (26 Nov 2026): an account created on this page carries it in its sign-up details; copy it once if the
         // profile has none. O-level accounts see only the KhemBank and Lesson Recordings cards.
         var lv = res.data && res.data.level;
@@ -448,6 +475,7 @@
           : isOl
           ? 'Practise O-level MCQs by topic and retry the ones you got wrong, with a worked explanation for every question.'
           : 'Practise MCQs by topic, retry the ones you got wrong, and work through Paper 2 and 3 questions from the TYS and school prelims.';
+        if (portalUser && !chembankOnly && !isOl) showNotesCard(user.id);
         document.querySelectorAll('[data-h2-only]').forEach(function(c) {
           if (isOl) c.style.display = 'none';
           else if (!c.hasAttribute('data-hide-chembank-only')) c.style.display = '';
@@ -561,6 +589,8 @@
       sb.auth.signOut().then(function() {
         signedInFound = false;
         portalUser = null;
+        document.getElementById('notesCard').style.display = 'none';
+        document.getElementById('notesLinks').textContent = '';
         clearTimeout(dashTimer);
         var loginBtn = document.getElementById('loginBtn');
         loginBtn.disabled = false;

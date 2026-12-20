@@ -3060,11 +3060,14 @@ Option D" required></textarea>
                     .p2p3-fig{margin:0.4rem 0;text-align:center;}
                     .p2p3-fig img{max-width:100%;max-height:500px;border:1px solid var(--border);border-radius:6px;background:#fff;}
                     .p2p3-cap{font-size:0.78rem;opacity:0.6;margin-top:2px;font-style:italic;}
-                    .p2p3-showans{background:transparent;color:var(--primary);border:1px solid var(--cyan-border);border-radius:6px;padding:0.32rem 0.9rem;font-size:0.83rem;cursor:pointer;margin-top:0.2rem;}
-                    .p2p3-showans:hover{background:var(--cyan-dim);}
+                    .p2p3-showans,.p2p3-watch-part{background:transparent;color:var(--primary);border:1px solid var(--cyan-border);border-radius:6px;padding:0.32rem 0.9rem;font-size:0.83rem;cursor:pointer;margin-top:0.2rem;}
+                    .p2p3-showans:hover,.p2p3-watch-part:hover{background:var(--cyan-dim);}
                     .p2p3-answer{margin-top:0.6rem;background:rgba(0,229,255,0.05);border:1px solid var(--cyan-border);border-radius:8px;padding:0.7rem 0.9rem;}
                     .p2p3-videowrap{position:relative;padding-top:56.25%;border-radius:8px;overflow:hidden;background:#000;}
                     .p2p3-videowrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0;}
+                    .p2p3-part-video{margin-top:0.6rem;}
+                    .p2p3-part-video .p2p3-videowrap{margin-top:0.5rem;}
+                    @media print{.p2p3-part-video{display:none!important;}}
                     .p2p3-ms{font-size:0.9rem;line-height:1.6;}
                     .p2p3-freenote{background:var(--surface2);border:1px solid var(--cyan-border);border-radius:10px;padding:0.8rem 1rem;margin-bottom:1rem;font-size:0.9rem;line-height:1.6;color:var(--white);}
                     .p2p3-freenote a{color:var(--primary);}
@@ -6119,6 +6122,8 @@ Option D" required></textarea>
         // VIEW MANAGEMENT
         // ============================================
         function showView(viewName) {
+            // Stop only part explanation videos when changing main views.
+            p2p3StopPartVideos(document);
             // Leaving a lesson: remove any lesson video so it stops playing in the background
             if (viewName !== 'lesson') { const lv = document.getElementById('lpVideo'); if (lv) lv.innerHTML = ''; const lq = document.getElementById('lpQuestion'); if (lq) lq.innerHTML = ''; }
             // Check authentication for protected views
@@ -7171,7 +7176,8 @@ Option D" required></textarea>
             </div>`;
         }
         function lpAiShowAnswer(ansId) {
-            const el = document.getElementById(ansId);
+            const pathQuestion = document.getElementById('lpQuestion');
+            const el = pathQuestion && pathQuestion.querySelector('#' + CSS.escape(ansId));
             if (!el) return;
             el.style.display = 'block';
             if (window.MathJax && MathJax.typesetPromise) { try { MathJax.typesetPromise([el]); } catch (e) {} }
@@ -9078,7 +9084,10 @@ Option D" required></textarea>
             wsPanel.style.display = 'none';
             checkPanel.style.display = 'none';
             historyPanel.style.display = 'none';
-            if (p2p3Panel) p2p3Panel.style.display = 'none';
+            if (p2p3Panel) {
+                if (tab !== 'p2p3') p2p3StopPartVideos(p2p3Panel);
+                p2p3Panel.style.display = 'none';
+            }
             [tabQuiz, tabWs, tabCheck, tabHist, tabP2P3].forEach(t => t && t.classList.remove('active'));
             if (tab === 'quiz') {
                 quizPanel.style.display = 'block';
@@ -9396,6 +9405,35 @@ Option D" required></textarea>
             return '<figure class="p2p3-fig"><img src="'+sqAttr(url)+'" alt="'+sqAttr(f.label||'figure')+'" loading="lazy">'+cap+'</figure>';
         }
 
+        // Public TYS only. Never put private/premium video IDs in this column.
+        function p2p3ValidVideoId(id){
+            return typeof id === 'string' && id.length === 11 && /^[A-Za-z0-9_-]+$/.test(id);
+        }
+
+        function p2p3PartVideoMap(q, parts, allParts){
+            const videos = new Map();
+            if (q.source !== 'TYS') return videos;
+            // One button per distinct clip, on the last displayed part it covers.
+            // If a concept filter leaves only one covered part, the button follows that part.
+            const last = new Map(), labels = new Map();
+            for (const p of allParts){
+                const id = p.video_youtube_id;
+                if (!p2p3ValidVideoId(id)) continue;
+                if (!labels.has(id)) labels.set(id, []);
+                if (p.part_label) labels.get(id).push(p.part_label);
+            }
+            for (const p of parts){
+                if (p2p3ValidVideoId(p.video_youtube_id)) last.set(p.video_youtube_id, p.id);
+            }
+            for (const [id, pid] of last) videos.set(pid, { id, labels: labels.get(id) || [] });
+            return videos;
+        }
+
+        function p2p3PartVideoHtml(video){
+            const label = 'Watch explanation' + (video.labels.length > 1 ? ': ' + video.labels.join(', ') : '');
+            return '<div class="p2p3-part-video"><button type="button" class="p2p3-watch-part" aria-expanded="false" data-video-id="'+video.id+'" data-label="'+sqAttr(label)+'" onclick="p2p3TogglePartVideo(this)">'+sqEsc(label)+'</button><div class="p2p3-part-video-box" hidden></div></div>';
+        }
+
         function p2p3RenderQuestion(q){
             const figs = q.figures || [];
             const allParts = (q.parts || []).slice().sort((a,b) => (a.order_index||0)-(b.order_index||0));
@@ -9427,6 +9465,7 @@ Option D" required></textarea>
             if (q.stem) html += '<div class="p2p3-stem">'+(remediated ? sqRenderBody(q.stem, figByKey, null, p2p3FigImg) : sanitizeQuestionText(q.stem))+'</div>';
             if (stemFigs.length) html += '<div class="p2p3-figs">'+stemFigs.map(p2p3FigImg).join('')+'</div>';
             const printedIds = new Set(parts.map(p => p.id)), leadsDone = new Set();
+            const partVideos = p2p3PartVideoMap(q, parts, allParts);
             parts.forEach(p => {
                 if (remediated){
                     const parsed = sqSplitLeads(p.part_text||'');
@@ -9449,15 +9488,18 @@ Option D" required></textarea>
                 if (qByPart[p.id]) html += '<div class="p2p3-figs">'+qByPart[p.id].map(p2p3FigImg).join('')+'</div>';
                 const hasMs = p.mark_scheme && String(p.mark_scheme).trim();
                 const hasAnsFig = ansByPart[p.id] && ansByPart[p.id].length;
-                if (hasMs || hasAnsFig){
+                const partVideo = partVideos.get(p.id);
+                if (hasMs || hasAnsFig || partVideo){
                     const ansId = 'p2pa_'+q.id+'_'+p.id;
-                    if (lpRateHook && lpRateHook(q, p, 'ai') === true) html += lpAiBox(q, p, ansId);   // Learning Path, premium: typed answer marked by AI
+                    if ((hasMs || hasAnsFig) && lpRateHook && lpRateHook(q, p, 'ai') === true) html += lpAiBox(q, p, ansId);   // Learning Path, premium: typed answer marked by AI
                     else html += '<button class="p2p3-showans" onclick="p2p3Toggle(\''+ansId+'\',this)">Show answer</button>';
                     html += '<div id="'+ansId+'" class="p2p3-answer" style="display:none">';
                     if (hasMs) html += '<div class="p2p3-ms">'+sanitizeQuestionText(sqMarkSchemeBreaks(p.mark_scheme))+'</div>';
                     if (hasAnsFig) html += '<div class="p2p3-figs">'+ansByPart[p.id].map(p2p3FigImg).join('')+'</div>';
-                    if (lpRateHook) html += lpRateHook(q, p);   // Learning Path only: rate after seeing the answer
+                    if (partVideo) html += p2p3PartVideoHtml(partVideo);
+                    if ((hasMs || hasAnsFig) && lpRateHook) html += lpRateHook(q, p);   // Learning Path only: rate after seeing the answer
                     html += '</div>';
+                    if (!hasMs && !hasAnsFig && lpRateHook) html += lpRateHook(q, p); // preserve existing video-only-part rating placement
                 } else if (lpRateHook) html += lpRateHook(q, p);
                 html += '</div>';
             });
@@ -9502,12 +9544,48 @@ Option D" required></textarea>
         }
 
         function p2p3Toggle(id, btn){
-            const el = document.getElementById(id);
+            // The same question may also be mounted in the Learning Path.
+            const part = btn && btn.closest('.p2p3-part');
+            const el = part ? part.querySelector('#' + CSS.escape(id)) : document.getElementById(id);
             if (!el) return;
             const show = el.style.display === 'none';
             el.style.display = show ? 'block' : 'none';
             if (btn) btn.textContent = show ? 'Hide answer' : 'Show answer';
+            if (!show) p2p3StopPartVideos(el);
             if (show && window.MathJax && MathJax.typesetPromise){ try{ MathJax.typesetPromise([el]); }catch(e){} }
+        }
+
+        // Keep the new player scoped to its own element, with no global video DOM id.
+        function p2p3TogglePartVideo(btn){
+            const wrap = btn.closest('.p2p3-part-video');
+            const box = wrap && wrap.querySelector('.p2p3-part-video-box');
+            if (!box || !p2p3ValidVideoId(btn.dataset.videoId)) return;
+            if (!box.hidden) { p2p3StopPartVideos(wrap); return; }
+            const frameWrap = document.createElement('div');
+            frameWrap.className = 'p2p3-videowrap';
+            const frame = document.createElement('iframe');
+            frame.src = 'https://www.youtube-nocookie.com/embed/' + btn.dataset.videoId;
+            frame.title = btn.dataset.label;
+            frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+            frame.allowFullscreen = true;
+            frameWrap.appendChild(frame);
+            box.appendChild(frameWrap);
+            box.hidden = false;
+            btn.setAttribute('aria-expanded', 'true');
+            btn.textContent = 'Hide explanation';
+        }
+
+        function p2p3StopPartVideos(root){
+            if (!root) return;
+            for (const box of root.querySelectorAll('.p2p3-part-video-box')){
+                box.replaceChildren(); // destroys iframe; no lingering audio
+                box.hidden = true;
+                const btn = box.previousElementSibling;
+                if (btn) {
+                    btn.setAttribute('aria-expanded', 'false');
+                    btn.textContent = btn.dataset.label;
+                }
+            }
         }
 
         // Toggle a question's full worked-solution video. The YouTube iframe is created only on first
@@ -14446,7 +14524,9 @@ ${section('#7a82a0', '', 'Model Answer', model)}
                 +'<label style="text-transform:none;letter-spacing:0;"><input type="checkbox" id="sqe_self"'+(part.self_contained===false?'':' checked')+'> Self-contained</label>'
                 +'<span style="opacity:0.6;">Needs parts:</span><input type="text" id="sqe_ctx" value="'+sqAttr((part.context_parts||[]).join(', '))+'" placeholder="(b)(i), (c)"></div>'
                 +'<div class="sq-ef"><label>Part text (LaTeX)</label><textarea id="sqe_ptext">'+sqEsc(part.part_text||'')+'</textarea></div>'
-                +'<div class="sq-ef"><label>Mark scheme (LaTeX)</label><textarea id="sqe_ms">'+sqEsc(part.mark_scheme||'')+'</textarea></div>';
+                +'<div class="sq-ef"><label>Mark scheme (LaTeX)</label><textarea id="sqe_ms">'+sqEsc(part.mark_scheme||'')+'</textarea></div>'
+                +(ques.source === 'TYS' && Object.prototype.hasOwnProperty.call(part, 'video_youtube_id')
+                    ? '<div class="sq-ef"><label>Public TYS explanation (11-character YouTube video ID)</label><input type="text" id="sqe_video_youtube_id" maxlength="11" value="'+sqAttr(part.video_youtube_id||'')+'" placeholder="Leave blank for no clip"></div>' : '');
             sqEditFillConcepts(c.topic, c.name);
             document.getElementById('sqEditModal').style.display='flex';
         }
@@ -14490,6 +14570,12 @@ ${section('#7a82a0', '', 'Model Answer', model)}
                         part_text: sqEditVal('sqe_ptext'),
                         mark_scheme: sqEditVal('sqe_ms')
                     };
+                    const videoInput = document.getElementById('sqe_video_youtube_id');
+                    if (videoInput) {
+                        const id = videoInput.value.trim();
+                        if (id && !p2p3ValidVideoId(id)) throw new Error('Enter an 11-character YouTube video ID, not a URL.');
+                        upd.video_youtube_id = id || null;
+                    }
                     const res=await supabaseClient.from('structured_parts').update(upd).eq('id', sqEditing.id).select('id');
                     if (res.error) throw res.error;
                     if (!res.data || !res.data.length) throw new Error('No row was updated (check permissions).');

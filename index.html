@@ -2271,6 +2271,7 @@ Option D" required></textarea>
                 <div id="olButtonRow" style="display:flex; gap:1rem; flex-wrap:wrap; align-items:center; margin-top:1rem;">
                     <button class="btn btn-primary" id="olStartBtn" onclick="olStartQuiz()">Start Quiz</button>
                     <button class="btn btn-secondary" id="olPureP2Btn" type="button" style="display:none;" onclick="olOpenPureP2()">Paper 2 Structured Questions</button>
+                    <button class="btn btn-secondary" id="olCombinedChemistryBtn" type="button" style="display:none;" onclick="olOpenCombinedChemistry()">Combined Chemistry Structured Questions</button>
                 </div>
             </div>
             <div class="panel" id="h2QuizSetupPanel">
@@ -4689,6 +4690,8 @@ Option D" required></textarea>
             if (start) start.disabled = !t;
             const p2 = document.getElementById('olPureP2Btn');
             if (p2) p2.style.display = isOlevel() && t === 'pure' ? 'inline-block' : 'none';
+            const combined = document.getElementById('olCombinedChemistryBtn');
+            if (combined) combined.style.display = isOlevel() && t === 'combined' ? 'inline-block' : 'none';
         }
         // O-Level Pure Paper 2 only. No import, query or state on the JC/Combined path.
         async function olOpenPureP2() {
@@ -4698,6 +4701,16 @@ Option D" required></textarea>
                 const module = await import('./ol-structured.mjs');
                 if (allowed()) await module.openPureP2({ client: supabaseClient, isAllowed: allowed, getRole: () => userRole });
             } catch (e) { alert('Could not open Pure Chemistry Paper 2. Please reload.'); }
+        }
+        // Combined Chemistry only: preserve original JC, Pure and MCQ selectors.
+        async function olOpenCombinedChemistry() {
+            const accountId = currentUser?.id, initialRole = userRole;
+            const allowed = () => !!accountId && currentUser?.id === accountId && userRole === initialRole && isOlevel() && olTrack() === 'combined' && ['admin','teacher','tutor_olevel','student','premium_student','sec_student'].includes(userRole);
+            if (!allowed()) return;
+            try {
+                const module = await import('./combined-structured.mjs');
+                if (allowed()) await module.openCombinedChemistry({ client: supabaseClient, isAllowed: allowed, getRole: () => userRole });
+            } catch (e) { alert('Could not open Combined Chemistry structured questions. Please reload.'); }
         }
         async function olSetTrack(t) {
             if (t !== 'pure' && t !== 'combined' || !currentUser) return;

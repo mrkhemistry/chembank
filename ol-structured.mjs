@@ -49,15 +49,31 @@ function worksheetParts(qs, parts, picks) {
   }
   return out;
 }
-export {routeRows,worksheetParts};
-export async function openPureP2({client,isAllowed}) {
+function printPolicy(role,source){
+  const staff=['admin','teacher'].includes(role);
+  const studentPaper=['premium_student','tutor_olevel'].includes(role)&&source==='Prelim';
+  return {staff,studentPaper,allowedQuestionPrint:staff||studentPaper,allowedKeyPrint:staff};
+}
+export {routeRows,worksheetParts,printPolicy};
+export async function openPureP2({client,isAllowed,getRole=()=>null}) {
   if(!isAllowed())return;
   if(document.getElementById('ol-structured-dialog'))return;
   const d=E('dialog');d.id='ol-structured-dialog';d.setAttribute('aria-label','Pure Chemistry Paper 2');
-  const style=E('style');style.textContent='#ol-structured-dialog{max-width:min(1060px,95vw);width:95vw;max-height:92vh;overflow:auto;border:1px solid #aaa;border-radius:12px;background:#fff;color:#12263b;padding:20px;font:15px/1.5 Arial,sans-serif}#ol-structured-dialog::backdrop{background:#0009}#ol-structured-dialog button,#ol-structured-dialog select{padding:8px 12px;margin:4px;border-radius:6px}#ol-structured-dialog article{border:1px solid #ccd5df;border-radius:7px;padding:12px;margin:10px 0}#ol-structured-dialog figure{margin:12px 0;text-align:center}#ol-structured-dialog img{max-width:100%;height:auto}#ol-structured-dialog .olp2-controls{position:sticky;top:0;background:white;border-bottom:1px solid #ddd;padding:8px;z-index:2}@media print{body>*:not(#ol-structured-dialog){display:none!important}#ol-structured-dialog{display:block!important;position:static!important;width:auto;max-width:none;max-height:none;overflow:visible;border:none;padding:0}#ol-structured-dialog .olp2-controls,#ol-structured-dialog button,#ol-structured-dialog input{display:none!important}#ol-structured-dialog article{break-inside:avoid}}';
-  d.append(style);const control=E('div');control.className='olp2-controls';d.append(control);
+  d.dataset.printState='blocked';
+  const style=E('style');style.textContent='#ol-structured-dialog{max-width:min(1060px,95vw);width:95vw;max-height:92vh;overflow:auto;border:1px solid #aaa;border-radius:12px;background:#fff;color:#12263b;padding:20px;font:15px/1.5 Arial,sans-serif}#ol-structured-dialog::backdrop{background:#0009}#ol-structured-dialog button,#ol-structured-dialog select{padding:8px 12px;margin:4px;border-radius:6px}#ol-structured-dialog article{border:1px solid #ccd5df;border-radius:7px;padding:12px;margin:10px 0}#ol-structured-dialog figure{margin:12px 0;text-align:center}#ol-structured-dialog img{max-width:100%;height:auto}#ol-structured-dialog .olp2-print-notice{display:none}#ol-structured-dialog .olp2-copyright{font-size:.75rem;opacity:.7;margin-top:.7rem}#ol-structured-dialog .olp2-controls{position:sticky;top:0;background:white;border-bottom:1px solid #ddd;padding:8px;z-index:2}@media print{body>*:not(#ol-structured-dialog){display:none!important}#ol-structured-dialog{display:block!important;position:static!important;width:auto;max-width:none;max-height:none;overflow:visible;border:none;padding:0}#ol-structured-dialog .olp2-controls,#ol-structured-dialog button,#ol-structured-dialog input{display:none!important}#ol-structured-dialog article{break-inside:avoid}#ol-structured-dialog[data-print-state="blocked"] > :not(.olp2-print-notice){display:none!important}#ol-structured-dialog[data-print-state="blocked"] > .olp2-print-notice{display:block!important}}';
+  d.append(style);
+  const notice=E('p','Paper 2 practice is view-only on screen. Use the question worksheet print button for a prelim paper.');
+  notice.className='olp2-print-notice';d.append(notice);
+  const control=E('div');control.className='olp2-controls';d.append(control);
   buttons(control,'Close',()=>d.close());const heading=E('h2','Pure Chemistry Paper 2');const status=E('p','Loading papers...');const render=E('div');d.append(heading,status,render);document.body.append(d);
-  d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
+  const afterPrint=()=>{if(!printPolicy(getRole(),null).staff)d.dataset.printState='blocked'};
+  const beforePrint=()=>{
+    const role=getRole();
+    if(!isAllowed()||(!printPolicy(role,null).staff&&!(['premium_student','tutor_olevel'].includes(role)&&d.dataset.printState==='prelim-question')))d.dataset.printState='blocked';
+  };
+  window.addEventListener('beforeprint',beforePrint);
+  window.addEventListener('afterprint',afterPrint);
+  d.addEventListener('close',()=>{window.removeEventListener('beforeprint',beforePrint);window.removeEventListener('afterprint',afterPrint);d.remove()},{once:true});d.showModal();
   let revision=0;
   function still(r){return d.isConnected&&isAllowed()&&r===revision;}
   try {
@@ -67,14 +83,16 @@ export async function openPureP2({client,isAllowed}) {
     const select=E('select');select.setAttribute('aria-label','Choose paper');
     for(const paper of papers){const op=E('option',paper.source_year+' '+paper.source+' '+paper.school+' | '+paper.session_label);op.value=paper.id;select.append(op)}control.append(select);
     const load=async()=>{
-      const r=++revision;render.replaceChildren();status.textContent='Loading...';
+      const r=++revision;d.dataset.printState='blocked';render.replaceChildren();status.textContent='Loading...';
       const paper=papers.find(p=>p.id===select.value);if(!paper)return;
+      const policy=()=>printPolicy(getRole(),paper.source);
       const [qs,parts,figs]=await Promise.all([
         query(client.from(T+'questions').select('paper_id,question_key,printed_label,section,choice_group,order_index,stem,total_marks').eq('paper_id',paper.id).order('order_index')),
         query(client.from(T+'parts').select('paper_id,question_key,part_label,printed_part_label,order_index,marks,part_text,topic,answer_type,context_parts,figure_keys,self_contained').eq('paper_id',paper.id).order('order_index')),
         query(client.from(T+'figures').select('question_key,figure_key,kind,caption,object_path,part_label').eq('paper_id',paper.id).eq('kind','question'))
       ]);
       if(!still(r))return;
+      d.dataset.printState=policy().staff?'staff':'blocked';
       status.textContent=paper.candidate_marks+' marks attempted | '+paper.stored_marks+' marks including alternatives | '+paper.answer_source;
       const filters=E('div');render.append(filters);const choices={};const groups=[...new Set(qs.map(q=>q.choice_group).filter(Boolean))];
       for(const group of groups){
@@ -94,12 +112,32 @@ export async function openPureP2({client,isAllowed}) {
           else if(f.isConnected){delete f.dataset.figurePending;f.dataset.figureFailed='1';f.append(E('p','Figure unavailable; reload to retry.'));}
         });return f;
       };
-      function content(parent,q,text,kind,list){
-        parent.append(safeFragment(text,k=>figure(q,k,kind,list)));
+      function content(parent,q,text,kind,list,seen=new Set()){
+        parent.append(safeFragment(text,k=>{if(seen.has(k))return document.createTextNode('');seen.add(k);return figure(q,k,kind,list)}));
+      }
+      function partContent(parent,q,p,scored,seen){
+        const mark=scored?' | '+p.marks+' marks':' | context (not scored)';
+        const raw=p.part_text||'';
+        const lead=/\[\[lead:(\([^)]+\))\]\]/.exec(raw);
+        if(lead){
+          parent.append(E('h4',lead[1]));
+          content(parent,q,raw.slice(0,lead.index),'question',figs,seen);
+          const leaf=(p.printed_part_label||'').startsWith(lead[1])?p.printed_part_label.slice(lead[1].length):p.printed_part_label;
+          parent.append(E('h4',(leaf||'')+mark));
+          content(parent,q,raw.slice(lead.index+lead[0].length),'question',figs,seen);
+        }else{
+          parent.append(E('h4',(p.printed_part_label||'')+mark));
+          content(parent,q,raw,'question',figs,seen);
+        }
+        for(const k of p.figure_keys||[])if(!seen.has(k)){seen.add(k);parent.append(figure(q,k,'question',figs))}
+      }
+      function attribution(parent){
+        if(paper.source==='TYS'){const note=E('div','\u00a9 SEAB. Reproduced for students\u2019 own practice; view only.');note.className='olp2-copyright';parent.append(note);}
       }
       const typeset=()=>{try{window.MathJax?.typesetPromise?.([pane]).catch(()=>{})}catch{}};
       async function answer(q,p,box,renderId,teacherKey=false){
         if(!still(r)||renderId!==drawRev)return;
+        if(!policy().staff)d.dataset.printState='blocked';
         box.replaceChildren(E('p','Loading answer...'));
         const [a,af]=await Promise.all([
           query(client.from(T+'answers').select('mark_scheme,reviewed_mark_scheme,review_note,answer_source,answer_figure_keys,reviewed_answer_figure_keys').eq('paper_id',paper.id).eq('question_key',q.question_key).eq('part_label',p.part_label)),
@@ -109,41 +147,52 @@ export async function openPureP2({client,isAllowed}) {
         if(!a.length){box.append(E('p','Answer not available.'));return;}
         const a0=a[0];const revised=a0.reviewed_mark_scheme;
         if(revised)box.append(E('strong','Reviewed solution'));
-        content(box,q,revised||a0.mark_scheme,'answer',af);
-        for(const k of ((revised&&a0.reviewed_answer_figure_keys!==null)?a0.reviewed_answer_figure_keys:a0.answer_figure_keys)||[])box.append(figure(q,k,'answer',af));
-        if(a0.review_note)box.append(E('p','Source review note: '+a0.review_note));
+        const seen=new Set();
+        content(box,q,revised||a0.mark_scheme,'answer',af,seen);
+        for(const k of ((revised&&a0.reviewed_answer_figure_keys!==null)?a0.reviewed_answer_figure_keys:a0.answer_figure_keys)||[])if(!seen.has(k)){seen.add(k);box.append(figure(q,k,'answer',af))}
+        if(a0.review_note){const note=E('p','Source review note: ');note.append(safeFragment(a0.review_note,()=>E('span','[source reference omitted]')));box.append(note)}
         if(a0.answer_source)box.append(E('p','Source: '+a0.answer_source));
         if(teacherKey&&revised){
           box.append(E('h5','Original source marking scheme (preserved for reference)'));
-          content(box,q,a0.mark_scheme,'answer',af);
-          if(a0.reviewed_answer_figure_keys!==null)for(const k of a0.answer_figure_keys||[])box.append(figure(q,k,'answer',af));
+          const originalSeen=new Set();
+          content(box,q,a0.mark_scheme,'answer',af,originalSeen);
+          for(const k of a0.answer_figure_keys||[])if(!originalSeen.has(k)&&!seen.has(k)){originalSeen.add(k);box.append(figure(q,k,'answer',af))}
         }typeset();
       }
       function draw(){
-        const rid=++drawRev;pane.replaceChildren();const route=routeRows(qs,choices);
+        const rid=++drawRev;d.dataset.printState=policy().staff?'staff':'blocked';pane.replaceChildren();const route=routeRows(qs,choices);
         for(const q of route){
           const ps=parts.filter(p=>p.question_key===q.question_key && (!topic.value||p.topic===topic.value)).sort(by);if(!ps.length)continue;
           const contexts=worksheetParts([q],parts,ps.map(p=>hashKey(q,p)))[0].ps;
-          const a=E('article');a.append(E('h3','Q '+q.printed_label+' | '+q.total_marks+' marks'));content(a,q,q.stem,'question',figs);
+          const a=E('article');a.append(E('h3','Q '+q.printed_label+' | '+q.total_marks+' marks'));const seen=new Set();content(a,q,q.stem,'question',figs,seen);
           for(const {p,scored} of contexts){
-            const row=E('div');row.append(E('h4',(p.printed_part_label||'')+(scored?' | '+p.marks+' marks':' | context (not scored)')));
-            content(row,q,p.part_text,'question',figs);
+            const row=E('div');partContent(row,q,p,scored,seen);
             if(scored){
-              const l=E('label',' Include in worksheet');const cb=E('input');cb.type='checkbox';cb.checked=selected.has(hashKey(q,p));cb.onchange=()=>cb.checked?selected.add(hashKey(q,p)):selected.delete(hashKey(q,p));l.prepend(cb);row.append(l);
+              if(policy().allowedQuestionPrint){
+                const l=E('label',' Include in worksheet');const cb=E('input');cb.type='checkbox';cb.checked=selected.has(hashKey(q,p));cb.onchange=()=>cb.checked?selected.add(hashKey(q,p)):selected.delete(hashKey(q,p));l.prepend(cb);row.append(l);
+              }
               const ans=E('div');buttons(row,'Show answer',()=>answer(q,p,ans,rid).catch(e=>ans.replaceChildren(E('p',e.message))));row.append(ans);
             }
             a.append(row)
-          }pane.append(a)
+          }attribution(a);pane.append(a)
         }typeset()
       }
       topic.onchange=draw;
-      const printReady=async()=>{
+      const printReady=async(key=false)=>{
         const end=Date.now()+12000;
         while(pane.querySelector('[data-figure-pending]')&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,100));
         if(pane.querySelector('[data-figure-pending],[data-figure-failed]'))throw Error('Print paused: a worksheet figure could not be loaded. Retry before printing.');
-        if(still(r))window.print();
+        if(!still(r))return;
+        const now=policy();
+        if((key&&!now.allowedKeyPrint)||(!key&&!now.allowedQuestionPrint)){d.dataset.printState='blocked';return}
+        d.dataset.printState=now.staff?'staff':'prelim-question';
+        window.print();
+        if(!now.staff)d.dataset.printState='blocked';
       };
       async function worksheet(key){
+        const now=policy();
+        if(!still(r)||(key&&!now.allowedKeyPrint)||(!key&&!now.allowedQuestionPrint))return;
+        d.dataset.printState='blocked';
         const rid=++drawRev;pane.replaceChildren();
         const rows=worksheetParts(routeRows(qs,choices),parts,[...selected]);
         if(!rows.length){pane.append(E('p','Select at least one visible part.'));return;}
@@ -151,17 +200,19 @@ export async function openPureP2({client,isAllowed}) {
         pane.append(E('h2',(key?'Teacher marking scheme':'Student worksheet')+' | '+marks+' marks'));
         for(const {q,ps} of rows){
           const box=E('article');box.append(E('h3','Q '+q.printed_label));
-          if(!key)content(box,q,q.stem,'question',figs);
+          const seen=new Set();
+          if(!key)content(box,q,q.stem,'question',figs,seen);
           pane.append(box);
           for(const {p,scored} of ps){
             if(key&&!scored)continue;
-            const part=E('div');part.append(E('h4',(p.printed_part_label||'')+(scored?' | '+p.marks+' marks':' | context (not scored)')));box.append(part);
-            if(key){const keyBody=E('div');part.append(keyBody);await answer(q,p,keyBody,rid,true);}else content(part,q,p.part_text,'question',figs);
+            const part=E('div');box.append(part);
+            if(key){part.append(E('h4',(p.printed_part_label||'')+' | '+p.marks+' marks'));const keyBody=E('div');part.append(keyBody);await answer(q,p,keyBody,rid,true);}else partContent(part,q,p,scored,seen);
           }
-        }typeset();await printReady()
+          attribution(box);
+        }typeset();await printReady(key)
       }
-      buttons(filters,'Print selected student worksheet',()=>worksheet(false).catch(e=>status.textContent=e.message));
-      buttons(filters,'Print separate teacher key',()=>worksheet(true).catch(e=>status.textContent=e.message));
+      if(policy().allowedQuestionPrint)buttons(filters,'Print selected student worksheet',()=>worksheet(false).catch(e=>status.textContent=e.message));
+      if(policy().allowedKeyPrint)buttons(filters,'Print separate teacher key',()=>worksheet(true).catch(e=>status.textContent=e.message));
       buttons(filters,'Back to questions',draw);draw()
     };
     select.onchange=()=>load().catch(e=>status.textContent=e.message);await load();

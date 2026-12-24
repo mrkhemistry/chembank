@@ -4696,7 +4696,7 @@ Option D" required></textarea>
             if (!allowed()) return;
             try {
                 const module = await import('./ol-structured.mjs');
-                if (allowed()) await module.openPureP2({ client: supabaseClient, isAllowed: allowed });
+                if (allowed()) await module.openPureP2({ client: supabaseClient, isAllowed: allowed, getRole: () => userRole });
             } catch (e) { alert('Could not open Pure Chemistry Paper 2. Please reload.'); }
         }
         async function olSetTrack(t) {

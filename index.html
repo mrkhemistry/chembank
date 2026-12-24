@@ -2270,6 +2270,7 @@ Option D" required></textarea>
                 <div id="olEmpty" style="display:none;"></div>
                 <div id="olButtonRow" style="display:flex; gap:1rem; flex-wrap:wrap; align-items:center; margin-top:1rem;">
                     <button class="btn btn-primary" id="olStartBtn" onclick="olStartQuiz()">Start Quiz</button>
+                    <button class="btn btn-secondary" id="olPureP2Btn" type="button" style="display:none;" onclick="olOpenPureP2()">Paper 2 Structured Questions</button>
                 </div>
             </div>
             <div class="panel" id="h2QuizSetupPanel">
@@ -4686,6 +4687,17 @@ Option D" required></textarea>
             if (hint) hint.classList.toggle('ol-attn', !t);
             const start = document.getElementById('olStartBtn');
             if (start) start.disabled = !t;
+            const p2 = document.getElementById('olPureP2Btn');
+            if (p2) p2.style.display = isOlevel() && t === 'pure' ? 'inline-block' : 'none';
+        }
+        // O-Level Pure Paper 2 only. No import, query or state on the JC/Combined path.
+        async function olOpenPureP2() {
+            const allowed = () => !!currentUser && isOlevel() && olTrack() === 'pure';
+            if (!allowed()) return;
+            try {
+                const module = await import('./ol-structured.mjs');
+                if (allowed()) await module.openPureP2({ client: supabaseClient, isAllowed: allowed });
+            } catch (e) { alert('Could not open Pure Chemistry Paper 2. Please reload.'); }
         }
         async function olSetTrack(t) {
             if (t !== 'pure' && t !== 'combined' || !currentUser) return;

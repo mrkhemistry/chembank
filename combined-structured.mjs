@@ -54,13 +54,24 @@ function printPolicy(role,source){
   const studentPaper=['premium_student','tutor_olevel'].includes(role)&&source==='Prelim';
   return {staff,studentPaper,allowedQuestionPrint:staff||studentPaper,allowedKeyPrint:staff};
 }
-export {routeRows,worksheetParts,printPolicy};
+// One button per clip, on the last displayed part it covers, so a clip shared by (i) and (ii) appears once.
+const validVideo=id=>/^[\w-]{11}$/.test(id||'');
+function partVideos(videos,questionKey,shownLabels) {
+  const out=new Map();
+  for(const v of videos) {
+    if(v.question_key!==questionKey||!(v.part_labels||[]).length||!validVideo(v.youtube_id))continue;
+    const last=shownLabels.filter(l=>v.part_labels.includes(l)).pop();
+    if(last)out.set(last,[...(out.get(last)||[]),v]);
+  }
+  return out;
+}
+export {routeRows,worksheetParts,printPolicy,partVideos};
 export async function openCombinedChemistry({client,isAllowed,getRole=()=>null}) {
   if(!isAllowed())return;
   if(document.getElementById('combined-structured-dialog'))return;
   const d=E('dialog');d.id='combined-structured-dialog';d.setAttribute('aria-label','Combined Science Chemistry');
   d.dataset.printState='blocked';
-  const style=E('style');style.textContent='#combined-structured-dialog{max-width:min(1060px,95vw);width:95vw;max-height:92vh;overflow:auto;border:1px solid #aaa;border-radius:12px;background:#fff;color:#12263b;padding:20px;font:15px/1.5 Arial,sans-serif}#combined-structured-dialog::backdrop{background:#0009}#combined-structured-dialog button,#combined-structured-dialog select{padding:8px 12px;margin:4px;border-radius:6px}#combined-structured-dialog article{border:1px solid #ccd5df;border-radius:7px;padding:12px;margin:10px 0}#combined-structured-dialog figure{margin:12px 0;text-align:center}#combined-structured-dialog img{max-width:100%;height:auto}#combined-structured-dialog .comb03-print-notice{display:none}#combined-structured-dialog .comb03-copyright{font-size:.75rem;opacity:.7;margin-top:.7rem}#combined-structured-dialog .comb03-controls{position:sticky;top:0;background:white;border-bottom:1px solid #ddd;padding:8px;z-index:2}@media print{body>*:not(#combined-structured-dialog){display:none!important}#combined-structured-dialog{display:block!important;position:static!important;width:auto;max-width:none;max-height:none;overflow:visible;border:none;padding:0}#combined-structured-dialog .comb03-controls,#combined-structured-dialog button,#combined-structured-dialog input{display:none!important}#combined-structured-dialog article{break-inside:avoid}#combined-structured-dialog[data-print-state="blocked"] > :not(.comb03-print-notice){display:none!important}#combined-structured-dialog[data-print-state="blocked"] > .comb03-print-notice{display:block!important}}';
+  const style=E('style');style.textContent='#combined-structured-dialog{box-sizing:border-box;max-width:min(1060px,95vw);width:95vw;max-height:92vh;overflow:auto;border:1px solid #aaa;border-radius:12px;background:#fff;color:#12263b;padding:20px;font:15px/1.5 Arial,sans-serif}#combined-structured-dialog::backdrop{background:#0009}#combined-structured-dialog button,#combined-structured-dialog select{padding:8px 12px;margin:4px;border-radius:6px}#combined-structured-dialog article{border:1px solid #ccd5df;border-radius:7px;padding:12px;margin:10px 0}#combined-structured-dialog figure{margin:12px 0;text-align:center}#combined-structured-dialog img{max-width:100%;height:auto}#combined-structured-dialog .comb03-print-notice{display:none}#combined-structured-dialog .comb03-copyright{font-size:.75rem;opacity:.7;margin-top:.7rem}#combined-structured-dialog .comb03-actions{margin-top:8px}#combined-structured-dialog .comb03-watch{background:#00666f;color:#fff;border:1px solid #00666f}#combined-structured-dialog .comb03-video{position:relative;padding-top:56.25%;margin:8px 4px;border-radius:8px;overflow:hidden;background:#000}#combined-structured-dialog .comb03-video[hidden]{display:none}#combined-structured-dialog .comb03-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}#combined-structured-dialog .comb03-controls{position:sticky;top:0;background:white;border-bottom:1px solid #ddd;padding:8px;z-index:2}@media print{body>*:not(#combined-structured-dialog){display:none!important}#combined-structured-dialog{display:block!important;position:static!important;width:auto;max-width:none;max-height:none;overflow:visible;border:none;padding:0}#combined-structured-dialog .comb03-controls,#combined-structured-dialog button,#combined-structured-dialog input,#combined-structured-dialog .comb03-video{display:none!important}#combined-structured-dialog article{break-inside:avoid}#combined-structured-dialog[data-print-state="blocked"] > :not(.comb03-print-notice){display:none!important}#combined-structured-dialog[data-print-state="blocked"] > .comb03-print-notice{display:block!important}}';
   d.append(style);
   const notice=E('p','Combined Chemistry practice is view-only on screen. Use the question worksheet print button for a prelim paper.');
   notice.className='comb03-print-notice';d.append(notice);
@@ -88,10 +99,12 @@ export async function openCombinedChemistry({client,isAllowed,getRole=()=>null})
       const r=++revision;d.dataset.printState='blocked';render.replaceChildren();status.textContent='Loading...';
       const paper=papers.find(p=>p.id===select.value);if(!paper)return;
       const policy=()=>printPolicy(getRole(),paper.source);
-      const [qs,parts,figs]=await Promise.all([
+      const [qs,parts,figs,videos]=await Promise.all([
         query(client.from(T+'questions').select('paper_id,question_key,printed_label,section,choice_group,choice_count,order_index,stem,total_marks').eq('paper_id',paper.id).order('order_index')),
         query(client.from(T+'parts').select('paper_id,question_key,part_label,printed_part_label,order_index,marks,part_text,topic,answer_type,context_parts,figure_keys,grouped_labels,grouped_topics,stem_required,self_contained').eq('paper_id',paper.id).order('order_index')),
-        query(client.from(T+'figures').select('question_key,figure_key,kind,caption,object_path,part_label').eq('paper_id',paper.id).eq('kind','question'))
+        query(client.from(T+'figures').select('question_key,figure_key,kind,caption,object_path,part_label').eq('paper_id',paper.id).eq('kind','question')),
+        // Videos are an extra: if they cannot be read, the paper still opens without them.
+        query(client.from(T+'videos').select('question_key,part_labels,youtube_id').eq('paper_id',paper.id)).catch(()=>[])
       ]);
       if(!still(r))return;
       d.dataset.printState=policy().staff?'staff':'blocked';
@@ -168,19 +181,37 @@ export async function openCombinedChemistry({client,isAllowed,getRole=()=>null})
           for(const k of a0.answer_figure_keys||[])if(!originalSeen.has(k)&&!seen.has(k)){originalSeen.add(k);box.append(figure(q,k,'answer',ownedFigures))}
         }typeset();
       }
+      // The player is created only when opened, and removed when closed or when another one opens.
+      function watch(parent,label,id){
+        const box=E('div');box.hidden=true;box.className='comb03-video';
+        const b=buttons(parent,'\u25b6 '+label,()=>{
+          const open=box.hidden;
+          for(const other of pane.querySelectorAll('.comb03-video:not([hidden])'))other.closeVideo();
+          if(!open)return;
+          const f=E('iframe');f.src='https://www.youtube-nocookie.com/embed/'+id+'?rel=0&playsinline=1';f.title=label;
+          f.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';f.allowFullscreen=true;
+          box.append(f);box.hidden=false;b.textContent='Hide video';b.setAttribute('aria-expanded','true');
+        });
+        b.className='comb03-watch';b.setAttribute('aria-expanded','false');
+        box.closeVideo=()=>{box.replaceChildren();box.hidden=true;b.textContent='\u25b6 '+label;b.setAttribute('aria-expanded','false')};
+        parent.append(box);
+      }
       function draw(){
         const rid=++drawRev;d.dataset.printState=policy().staff?'staff':'blocked';pane.replaceChildren();const route=routeRows(qs,choices);
         for(const q of route){
           const ps=parts.filter(p=>p.question_key===q.question_key && (!topic.value||p.topic===topic.value||Object.values(p.grouped_topics||{}).includes(topic.value))).sort(by);if(!ps.length)continue;
           const contexts=worksheetParts([q],parts,ps.map(p=>hashKey(q,p)))[0].ps;
           const a=E('article');a.append(E('h3','Q '+q.printed_label+' | '+q.total_marks+' marks'));const seen=new Set();content(a,q,q.stem,'question',figs,seen);
+          const clips=partVideos(videos,q.question_key,ps.map(p=>p.part_label));
           for(const {p,scored} of contexts){
             const row=E('div');partContent(row,q,p,scored,seen);
             if(scored){
               if(policy().allowedQuestionPrint){
                 const l=E('label',' Include in worksheet');const cb=E('input');cb.type='checkbox';cb.checked=selected.has(hashKey(q,p));cb.onchange=()=>cb.checked?selected.add(hashKey(q,p)):selected.delete(hashKey(q,p));l.prepend(cb);row.append(l);
               }
-              const ans=E('div');buttons(row,'Show answer',()=>answer(q,p,ans,rid).catch(e=>ans.replaceChildren(E('p',e.message))));row.append(ans);
+              const ans=E('div'),act=E('div');act.className='comb03-actions';row.append(act);buttons(act,'Show answer',()=>answer(q,p,ans,rid).catch(e=>ans.replaceChildren(E('p',e.message))));
+              for(const v of clips.get(p.part_label)||[])watch(act,'Watch explanation'+(v.part_labels.length>1?': '+v.part_labels.join(', '):''),v.youtube_id);
+              row.append(ans);
             }
             a.append(row)
           }attribution(a);pane.append(a)

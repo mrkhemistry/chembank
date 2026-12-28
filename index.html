@@ -2237,7 +2237,7 @@ Option D" required></textarea>
                         <button type="button" class="ol-chip" data-track="pure" onclick="olSetTrack('pure')">Pure Chemistry</button>
                         <button type="button" class="ol-chip" data-track="combined" onclick="olSetTrack('combined')">Combined Science</button>
                     </div>
-                    <p class="ol-hint" id="olTrackHint">Choose your course. IP students: choose Pure Chemistry. Combined Science shows only the questions in your syllabus.</p>
+                    <p class="ol-hint" id="olTrackHint">Choose your course. Pure Chemistry is SEC G3 Chemistry (K324). Combined Science is SEC G3 Science (K326 or K328). IP students: choose Pure Chemistry. Combined Science shows only the questions in your syllabus.</p>
                 </div>
                 <div class="form-group">
                     <label>Topics</label>
@@ -2274,7 +2274,7 @@ Option D" required></textarea>
                     <button class="btn btn-secondary" id="olCombinedChemistryBtn" type="button" style="display:none;" onclick="olOpenCombinedChemistry()">Combined Chemistry Structured Questions</button>
                 </div>
                 <div id="olUpgradeBox" style="display:none; margin-top:1.25rem; padding:1rem; border:1px solid var(--accent); border-radius:10px;">
-                    <p class="ol-hint" style="margin:0;"><strong>Want school prelim questions too?</strong> Premium for O-Level Pure Chemistry adds over 1,300 prelim MCQs with explanations and 24 prelim Paper 2s with answers, for $50 a month.</p>
+                    <p class="ol-hint" style="margin:0;"><strong>Want school prelim questions too?</strong> Premium for SEC G3 Chemistry (K324), previously O-Level Pure, adds over 1,300 prelim MCQs with explanations and 24 prelim Paper 2s with answers, for $50 a month.</p>
                     <a class="btn btn-primary" href="https://mrkhemistry.sg/signup/?plan=olkhembank" target="_blank" rel="noopener" onclick="kbUpgradeClick('ol_setup')" style="margin-top:0.75rem; display:inline-block; text-decoration:none;">Upgrade to Premium</a>
                 </div>
             </div>
@@ -3689,7 +3689,7 @@ Option D" required></textarea>
                 <div id="namePromptLevelRow" style="margin-bottom:0.75rem;">
                     <div style="font-weight:600; margin-bottom:0.4rem;">What are you studying?</div>
                     <label style="display:flex; gap:0.5rem; align-items:center; margin:0.3rem 0;"><input type="radio" name="npLevel" value="h2" checked onchange="olNamePromptLevelChanged()"> A-level H2 Chemistry (JC)</label>
-                    <label style="display:flex; gap:0.5rem; align-items:center; margin:0.3rem 0;"><input type="radio" name="npLevel" value="olevel" onchange="olNamePromptLevelChanged()"> O-level Chemistry (Secondary)</label>
+                    <label style="display:flex; gap:0.5rem; align-items:center; margin:0.3rem 0;"><input type="radio" name="npLevel" value="olevel" onchange="olNamePromptLevelChanged()"> O-level / SEC G3 Chemistry (Secondary)</label>
                 </div>
                 <div id="namePromptTrackRow" style="display:none;">
                     <div style="font-weight:600; margin-bottom:0.4rem;">Which O-level course?</div>
@@ -4730,7 +4730,7 @@ Option D" required></textarea>
             } catch (e) {
                 console.warn('Could not save the O-level course:', e);
                 const hint = document.getElementById('olTrackHint');
-                if (hint) hint.textContent = 'Your course could not be saved, so you may need to choose it again next time. Choose your course. IP students: choose Pure Chemistry. Combined Science shows only the questions in your syllabus.';
+                if (hint) hint.textContent = 'Your course could not be saved, so you may need to choose it again next time. Choose your course. Pure Chemistry is SEC G3 Chemistry (K324). Combined Science is SEC G3 Science (K326 or K328). IP students: choose Pure Chemistry. Combined Science shows only the questions in your syllabus.';
             }
         }
 

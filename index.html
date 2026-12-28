@@ -10806,16 +10806,21 @@ Option D" required></textarea>
 
         async function togglePremium(event, userId, studentName, upgrade) {
             event.stopPropagation();
-            const newRole = upgrade ? 'premium_student' : 'student';
             const action = upgrade ? 'upgrade' : 'downgrade';
-            if (!confirm(`${upgrade ? 'Upgrade' : 'Downgrade'} "${studentName}" to ${upgrade ? 'Premium Student (TYS + Prelim + Promos access)' : 'Student (TYS only)'}?`)) return;
+            let levels = [];
+            if (upgrade) {
+                const pick = prompt(`Upgrade "${studentName}" to Premium for which level?\n\n1 = H2 (A level)\n2 = O level\n3 = both`, '1');
+                if (pick === null) return;
+                levels = { '1': ['h2'], '2': ['olevel'], '3': ['h2', 'olevel'] }[pick.trim()];
+                if (!levels) { alert('Please type 1, 2 or 3. Nothing was changed.'); return; }
+            } else if (!confirm(`Downgrade "${studentName}" to Student (TYS only)?`)) return;
             try {
-                const { error } = await supabaseClient
-                    .from('user_profiles')
-                    .update({ role: newRole })
-                    .eq('id', userId);
+                const { data: roleNow, error } = await supabaseClient
+                    .rpc('admin_set_khem_levels', { p_user: userId, p_levels: levels });
                 if (error) throw error;
-                alert(`"${studentName}" has been ${action}d successfully.`);
+                alert(!upgrade && roleNow === 'premium_student'
+                    ? `"${studentName}" still has Premium because a paid plan is running.`
+                    : `"${studentName}" has been ${action}d successfully.`);
                 loadAnalytics();
             } catch (error) {
                 console.error('Error updating role:', error);

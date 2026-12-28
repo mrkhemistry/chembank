@@ -2266,12 +2266,16 @@ Option D" required></textarea>
                     <summary>More options: papers and years<span id="olMoreCount"></span></summary>
                     <div id="olSourceBoxes"></div>
                 </details>
-                <p class="ol-hint" id="olPrelimNote" style="display:none;">You can practise the O-level Ten-Year Series MCQs from 2017 to 2025 (the few on content no longer in the syllabus are left out). More O-level practice is on the way.</p>
+                <p class="ol-hint" id="olPrelimNote" style="display:none;">You can practise the O-level Ten-Year Series MCQs from 2017 to 2025 (the few on content no longer in the syllabus are left out).</p>
                 <div id="olEmpty" style="display:none;"></div>
                 <div id="olButtonRow" style="display:flex; gap:1rem; flex-wrap:wrap; align-items:center; margin-top:1rem;">
                     <button class="btn btn-primary" id="olStartBtn" onclick="olStartQuiz()">Start Quiz</button>
                     <button class="btn btn-secondary" id="olPureP2Btn" type="button" style="display:none;" onclick="olOpenPureP2()">Paper 2 Structured Questions</button>
                     <button class="btn btn-secondary" id="olCombinedChemistryBtn" type="button" style="display:none;" onclick="olOpenCombinedChemistry()">Combined Chemistry Structured Questions</button>
+                </div>
+                <div id="olUpgradeBox" style="display:none; margin-top:1.25rem; padding:1rem; border:1px solid var(--accent); border-radius:10px;">
+                    <p class="ol-hint" style="margin:0;"><strong>Want school prelim questions too?</strong> Premium for O-Level Pure Chemistry adds over 1,300 prelim MCQs with explanations and 24 prelim Paper 2s with answers, for $50 a month.</p>
+                    <a class="btn btn-primary" href="https://mrkhemistry.sg/signup/?plan=olkhembank" target="_blank" rel="noopener" onclick="kbUpgradeClick('ol_setup')" style="margin-top:0.75rem; display:inline-block; text-decoration:none;">Upgrade to Premium</a>
                 </div>
             </div>
             <div class="panel" id="h2QuizSetupPanel">
@@ -4692,6 +4696,9 @@ Option D" required></textarea>
             if (p2) p2.style.display = isOlevel() && t === 'pure' ? 'inline-block' : 'none';
             const combined = document.getElementById('olCombinedChemistryBtn');
             if (combined) combined.style.display = isOlevel() && t === 'combined' ? 'inline-block' : 'none';
+            // The O-Level plan is Pure only, so Combined students and accounts that already have Premium never see this
+            const up = document.getElementById('olUpgradeBox');
+            if (up) up.style.display = isOlevel() && t === 'pure' && (userRole === 'student' || userRole === 'sec_student') ? 'block' : 'none';
         }
         // O-Level Pure Paper 2 only. No import, query or state on the JC/Combined path.
         async function olOpenPureP2() {
@@ -4699,7 +4706,7 @@ Option D" required></textarea>
             if (!allowed()) return;
             try {
                 const module = await import('./ol-structured.mjs');
-                if (allowed()) await module.openPureP2({ client: supabaseClient, isAllowed: allowed, getRole: () => userRole });
+                if (allowed()) await module.openPureP2({ client: supabaseClient, isAllowed: allowed, getRole: () => userRole, onUpgrade: () => kbUpgradeClick('ol_paper2') });
             } catch (e) { alert('Could not open Pure Chemistry Paper 2. Please reload.'); }
         }
         // Combined Chemistry only: preserve original JC, Pure and MCQ selectors.

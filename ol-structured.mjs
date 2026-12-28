@@ -66,12 +66,12 @@ function partVideos(videos,questionKey,shownLabels) {
   return out;
 }
 export {routeRows,worksheetParts,printPolicy,partVideos};
-export async function openPureP2({client,isAllowed,getRole=()=>null}) {
+export async function openPureP2({client,isAllowed,getRole=()=>null,onUpgrade=()=>{}}) {
   if(!isAllowed())return;
   if(document.getElementById('ol-structured-dialog'))return;
   const d=E('dialog');d.id='ol-structured-dialog';d.setAttribute('aria-label','Pure Chemistry Paper 2');
   d.dataset.printState='blocked';
-  const style=E('style');style.textContent='#ol-structured-dialog{box-sizing:border-box;max-width:min(1060px,95vw);width:95vw;max-height:92vh;overflow:auto;border:1px solid #aaa;border-radius:12px;background:#fff;color:#12263b;padding:20px;font:15px/1.5 Arial,sans-serif}#ol-structured-dialog::backdrop{background:#0009}#ol-structured-dialog button,#ol-structured-dialog select{padding:8px 12px;margin:4px;border-radius:6px}#ol-structured-dialog article{border:1px solid #ccd5df;border-radius:7px;padding:12px;margin:10px 0}#ol-structured-dialog figure{margin:12px 0;text-align:center}#ol-structured-dialog img{max-width:100%;height:auto}#ol-structured-dialog .olp2-print-notice{display:none}#ol-structured-dialog .olp2-copyright{font-size:.75rem;opacity:.7;margin-top:.7rem}#ol-structured-dialog .olp2-actions{margin-top:8px}#ol-structured-dialog .olp2-watch{background:#00666f;color:#fff;border:1px solid #00666f}#ol-structured-dialog .olp2-video{position:relative;padding-top:56.25%;margin:8px 4px;border-radius:8px;overflow:hidden;background:#000}#ol-structured-dialog .olp2-video[hidden]{display:none}#ol-structured-dialog .olp2-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}#ol-structured-dialog .olp2-controls{position:sticky;top:0;background:white;border-bottom:1px solid #ddd;padding:8px;z-index:2}@media print{body>*:not(#ol-structured-dialog){display:none!important}#ol-structured-dialog{display:block!important;position:static!important;width:auto;max-width:none;max-height:none;overflow:visible;border:none;padding:0}#ol-structured-dialog .olp2-controls,#ol-structured-dialog button,#ol-structured-dialog input,#ol-structured-dialog .olp2-video{display:none!important}#ol-structured-dialog article{break-inside:avoid}#ol-structured-dialog[data-print-state="blocked"] > :not(.olp2-print-notice){display:none!important}#ol-structured-dialog[data-print-state="blocked"] > .olp2-print-notice{display:block!important}}';
+  const style=E('style');style.textContent='#ol-structured-dialog{box-sizing:border-box;max-width:min(1060px,95vw);width:95vw;max-height:92vh;overflow:auto;border:1px solid #aaa;border-radius:12px;background:#fff;color:#12263b;padding:20px;font:15px/1.5 Arial,sans-serif}#ol-structured-dialog::backdrop{background:#0009}#ol-structured-dialog button,#ol-structured-dialog select{padding:8px 12px;margin:4px;border-radius:6px}#ol-structured-dialog article{border:1px solid #ccd5df;border-radius:7px;padding:12px;margin:10px 0}#ol-structured-dialog figure{margin:12px 0;text-align:center}#ol-structured-dialog img{max-width:100%;height:auto}#ol-structured-dialog .olp2-print-notice{display:none}#ol-structured-dialog .olp2-copyright{font-size:.75rem;opacity:.7;margin-top:.7rem}#ol-structured-dialog .olp2-actions{margin-top:8px}#ol-structured-dialog .olp2-upgrade{border:1px solid #00666f;border-radius:8px;padding:10px 12px;margin:10px 0;color:#12263b}#ol-structured-dialog .olp2-upgrade a{color:#00666f;font-weight:700}#ol-structured-dialog .olp2-watch{background:#00666f;color:#fff;border:1px solid #00666f}#ol-structured-dialog .olp2-video{position:relative;padding-top:56.25%;margin:8px 4px;border-radius:8px;overflow:hidden;background:#000}#ol-structured-dialog .olp2-video[hidden]{display:none}#ol-structured-dialog .olp2-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}#ol-structured-dialog .olp2-controls{position:sticky;top:0;background:white;border-bottom:1px solid #ddd;padding:8px;z-index:2}@media print{body>*:not(#ol-structured-dialog){display:none!important}#ol-structured-dialog{display:block!important;position:static!important;width:auto;max-width:none;max-height:none;overflow:visible;border:none;padding:0}#ol-structured-dialog .olp2-controls,#ol-structured-dialog button,#ol-structured-dialog input,#ol-structured-dialog .olp2-video,#ol-structured-dialog .olp2-upgrade{display:none!important}#ol-structured-dialog article{break-inside:avoid}#ol-structured-dialog[data-print-state="blocked"] > :not(.olp2-print-notice){display:none!important}#ol-structured-dialog[data-print-state="blocked"] > .olp2-print-notice{display:block!important}}';
   d.append(style);
   const notice=E('p','Paper 2 practice is view-only on screen. Use the question worksheet print button for a prelim paper.');
   notice.className='olp2-print-notice';d.append(notice);
@@ -93,6 +93,11 @@ export async function openPureP2({client,isAllowed,getRole=()=>null}) {
     if(!papers.length){status.textContent='No published Pure Paper 2 papers available for your account yet.';return;}
     const select=E('select');select.setAttribute('aria-label','Choose paper');
     for(const paper of papers){const op=E('option',paper.source_year+' '+paper.source+' '+paper.school+' | '+paper.session_label);op.value=paper.id;select.append(op)}control.append(select);
+    if(['student','sec_student'].includes(getRole())){
+      const up=E('p','Premium adds 24 school prelim Paper 2s with answers, and over 1,300 prelim MCQs, for $50 a month. ');up.className='olp2-upgrade';
+      const a=E('a','Upgrade to Premium');a.href='https://mrkhemistry.sg/signup/?plan=olkhembank';a.target='_blank';a.rel='noopener';a.onclick=()=>onUpgrade();
+      up.append(a);d.insertBefore(up,status);
+    }
     const load=async()=>{
       const r=++revision;d.dataset.printState='blocked';render.replaceChildren();status.textContent='Loading...';
       const paper=papers.find(p=>p.id===select.value);if(!paper)return;
@@ -109,9 +114,10 @@ export async function openPureP2({client,isAllowed,getRole=()=>null}) {
       status.textContent=paper.candidate_marks+' marks attempted | '+paper.stored_marks+' marks including alternatives | '+paper.answer_source;
       const filters=E('div');render.append(filters);const choices={};const groups=[...new Set(qs.map(q=>q.choice_group).filter(Boolean))];
       for(const group of groups){
-        const s=E('select');s.setAttribute('aria-label',group);
+        const mb=/^(?:section[ _])?([A-Z])[ _]choose[ _](?:one|1)$/i.exec(group);const glabel=mb?'Section '+mb[1].toUpperCase()+', choose one':group;
+        const s=E('select');s.setAttribute('aria-label',glabel);
         for(const q of qs.filter(q=>q.choice_group===group)){const o=E('option',q.printed_label);o.value=q.question_key;s.append(o)}
-        choices[group]=s.value;s.onchange=()=>{choices[group]=s.value;draw()};filters.append(E('span',group+': '),s)
+        choices[group]=s.value;s.onchange=()=>{choices[group]=s.value;draw()};filters.append(E('span',glabel+': '),s)
       }
       const topic=E('select');topic.setAttribute('aria-label','Filter topic');topic.append(E('option','All topics'));topic.options[0].value='';
       for(const t of [...new Set(parts.map(p=>p.topic))].sort()){const o=E('option',t);o.value=t;topic.append(o)}filters.append(topic);
